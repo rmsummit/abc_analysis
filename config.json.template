@@ -1,0 +1,15 @@
+{
+  "naver_api": {
+    "client_id": "YOUR_NAVER_CLIENT_ID",
+    "client_secret": "YOUR_NAVER_CLIENT_SECRET"
+  },
+  "abc_analysis": {
+    "a_threshold": 0.7,
+    "b_threshold": 0.9
+  },
+  "recommendation": {
+    "trend_weight": 0.4,
+    "sales_weight": 0.6,
+    "min_trend_score": 50
+  }
+}
