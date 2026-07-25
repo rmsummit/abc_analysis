@@ -89,6 +89,19 @@ def create_delivery(
                 width = min(max(len(str(cell.value or "")) for cell in column) + 2, 48)
                 sheet.column_dimensions[get_column_letter(column[0].column)].width = width
 
+        for cell in writer.book["경영요약"]["D"][1:]:
+            cell.number_format = '#,##0"원"'
+        abc_sheet = writer.book["ABC상세"]
+        for cell in abc_sheet["C"][1:]:
+            cell.number_format = '#,##0"원"'
+        for cell in abc_sheet["D"][1:]:
+            cell.number_format = '#,##0"개"'
+        for cell in abc_sheet["E"][1:]:
+            cell.number_format = '0.00"%"'
+        for cell in abc_sheet["F"][1:]:
+            cell.number_format = "0.0%"
+        writer.book["검증및한계"]["B4"].number_format = '#,##0"원"'
+
     return destination
 
 
