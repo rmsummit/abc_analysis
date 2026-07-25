@@ -1,8 +1,11 @@
 import pandas as pd
+import tempfile
 import unittest
+from pathlib import Path
 
 from abc_analyzer import ABCAnalyzer
 from monthly_sales_analyzer import MonthlySalesAnalyzer
+from run_delivery import create_delivery
 
 
 class AnalysisTests(unittest.TestCase):
@@ -60,6 +63,26 @@ class AnalysisTests(unittest.TestCase):
         self.assertTrue(bool(new_product["신규상품"]))
         self.assertEqual(new_product["이전_매출"], 0)
         self.assertEqual(discontinued["증감률"], -100)
+
+    def test_delivery_workbook_is_created_with_required_sheets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "sales.xlsx"
+            destination = Path(directory) / "delivery.xlsx"
+            pd.DataFrame(
+                {
+                    "상품명": ["가", "나", "다"],
+                    "매출액": [700, 200, 100],
+                    "판매수량": [70, 20, 10],
+                }
+            ).to_excel(source, index=False)
+
+            create_delivery(str(source), str(destination))
+
+            self.assertTrue(destination.exists())
+            self.assertEqual(
+                pd.ExcelFile(destination).sheet_names,
+                ["경영요약", "ABC상세", "30일실행계획", "검증및한계"],
+            )
 
 
 if __name__ == "__main__":
