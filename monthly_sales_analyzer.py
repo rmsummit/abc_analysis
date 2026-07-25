@@ -222,13 +222,26 @@ class MonthlySalesAnalyzer:
             self.merged_data['년월'].isin(previous_months)
         ].groupby('상품코드')['매출액'].sum()
 
-        # 증감률 계산
-        growth_rate = ((recent_sales - previous_sales) / previous_sales * 100).fillna(0)
+        # 두 기간에 한 번이라도 등장한 모든 상품을 같은 인덱스로 맞춘다.
+        # 신규/단종 상품 때문에 Series 길이가 달라도 안전하게 계산된다.
+        all_codes = recent_sales.index.union(previous_sales.index)
+        recent_sales = recent_sales.reindex(all_codes, fill_value=0)
+        previous_sales = previous_sales.reindex(all_codes, fill_value=0)
+
+        # 이전 매출이 0인 신규 상품은 무한대 대신 별도 신규 여부로 표시한다.
+        growth_rate = pd.Series(0.0, index=all_codes)
+        comparable = previous_sales > 0
+        growth_rate.loc[comparable] = (
+            (recent_sales.loc[comparable] - previous_sales.loc[comparable])
+            / previous_sales.loc[comparable]
+            * 100
+        )
         growth_df = pd.DataFrame({
-            '상품코드': growth_rate.index,
-            '증감률': growth_rate.values,
+            '상품코드': all_codes,
+            '증감률': growth_rate.reindex(all_codes).values,
             '이전_매출': previous_sales.values,
-            '최근_매출': recent_sales.values
+            '최근_매출': recent_sales.values,
+            '신규상품': (previous_sales.eq(0) & recent_sales.gt(0)).values
         })
 
         # 상품명 추가

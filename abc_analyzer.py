@@ -63,8 +63,25 @@ class ABCAnalyzer:
         if self.df is None:
             raise ValueError("먼저 load_excel()을 호출하여 데이터를 로드하세요.")
 
-        # 데이터 복사
-        result = self.df.copy()
+        required = [product_col, sales_col]
+        missing = [col for col in required if col not in self.df.columns]
+        if missing:
+            raise ValueError(f"필수 컬럼이 없습니다: {', '.join(missing)}")
+
+        if not 0 < a_threshold < b_threshold < 1:
+            raise ValueError("ABC 임계값은 0 < A < B < 1 조건을 만족해야 합니다.")
+
+        # 동일 상품이 여러 행에 있으면 먼저 합산한다.
+        aggregation = {sales_col: 'sum'}
+        if quantity_col in self.df.columns:
+            aggregation[quantity_col] = 'sum'
+        result = self.df.groupby(product_col, as_index=False, dropna=False).agg(aggregation)
+
+        result[sales_col] = pd.to_numeric(result[sales_col], errors='coerce')
+        if result[sales_col].isna().any():
+            raise ValueError(f"{sales_col} 컬럼에 숫자가 아닌 값이 있습니다.")
+        if (result[sales_col] < 0).any():
+            raise ValueError(f"{sales_col} 컬럼에 음수 값이 있습니다.")
 
         # 매출액 기준으로 내림차순 정렬
         result = result.sort_values(by=sales_col, ascending=False).reset_index(drop=True)
@@ -72,24 +89,36 @@ class ABCAnalyzer:
         # 누적 매출액 및 비율 계산
         result['누적_매출액'] = result[sales_col].cumsum()
         total_sales = result[sales_col].sum()
+        if total_sales <= 0:
+            raise ValueError("총매출액은 0보다 커야 합니다.")
         result['매출액_비율'] = (result[sales_col] / total_sales * 100).round(2)
         result['누적_비율'] = (result['누적_매출액'] / total_sales).round(4)
 
         # 판매수량이 있는 경우 추가 분석
         if quantity_col in result.columns:
+            result[quantity_col] = pd.to_numeric(result[quantity_col], errors='coerce')
+            if result[quantity_col].isna().any() or (result[quantity_col] < 0).any():
+                raise ValueError(f"{quantity_col} 컬럼은 0 이상의 숫자여야 합니다.")
             total_quantity = result[quantity_col].sum()
-            result['수량_비율'] = (result[quantity_col] / total_quantity * 100).round(2)
+            result['수량_비율'] = (
+                result[quantity_col] / total_quantity * 100
+            ).round(2) if total_quantity > 0 else 0.0
 
-        # ABC 등급 분류
-        def classify_abc(cumulative_ratio):
-            if cumulative_ratio <= a_threshold:
+        # 임계값을 처음 넘기는 상품도 앞 등급에 포함한다.
+        # 그렇지 않으면 첫 상품 비중이 70%를 넘는 경우 A등급이 0개가 된다.
+        result['직전_누적_비율'] = (
+            result['누적_매출액'] - result[sales_col]
+        ) / total_sales
+
+        def classify_abc(previous_ratio):
+            if previous_ratio < a_threshold:
                 return 'A'
-            elif cumulative_ratio <= b_threshold:
+            elif previous_ratio < b_threshold:
                 return 'B'
             else:
                 return 'C'
 
-        result['ABC등급'] = result['누적_비율'].apply(classify_abc)
+        result['ABC등급'] = result['직전_누적_비율'].apply(classify_abc)
 
         # 순위 추가
         result['순위'] = range(1, len(result) + 1)
